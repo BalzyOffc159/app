@@ -1,39 +1,31 @@
-name: Ekstrak ZIP dan Build APK
+name: Build APK (Release)
 on: [push, workflow_dispatch]
-
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Ekstrak zip
+        with:
+          fetch-depth: 0
+      - name: Cari Janda
         run: |
-          unzip -o titiktemu-android.zip -d proyek
-          DIR=$(dirname "$(find proyek -name settings.gradle | head -n 1)")
-          JSON=$(find . -name google-services.json | head -n 1)
-          if [ -z "$JSON" ]; then
-            echo "::error::google-services.json belum diupload"
-            exit 1
-          fi
-          cp "$JSON" /tmp/google-services.json
-          cp /tmp/google-services.json "$DIR/app/google-services.json"
-          sed -i "s/applicationId .*/applicationId 'com.titikmen.app'/" "$DIR/app/build.gradle"
-          echo "DIR=$DIR" >> "$GITHUB_ENV"
-
+          zip=$(git -c core.quotePath=false log --diff-filter=AMR --name-only --pretty=format: -- ':(icase)*.zip' | while read -r f; do if [ -f "$f" ]; then echo "$f"; break; fi; done)
+          mkdir -p /tmp/src
+          if [ -n "$zip" ]; then echo "Memakai: $zip"; unzip -oq "$zip" -d /tmp/src; else cp -r . /tmp/src; fi
+          found=$(find /tmp/src -name 'settings.gradle*' | head -n 1)
+          if [ -z "$found" ]; then echo "Source Android tidak ditemukan"; exit 1; fi
+          echo "PROJECT=$(dirname "$found")" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
-
+          java-version: 17
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.7'
-
-      - name: Build APK
-        run: gradle -p "$DIR" assembleDebug
-
+          gradle-version: '8.9'
+      - run: gradle -p "$PROJECT" assembleRelease
+      - name: Ganti nama APK
+        run: cp "$PROJECT/app/build/outputs/apk/release/app-release.apk" "KameraLiveMotion-v1.0-build${{ github.run_number }}.apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: titiktemu-apk
-          path: ${{ env.DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          name: KameraLiveMotion-v1.0-build${{ github.run_number }}
+          path: KameraLiveMotion-*.apk
