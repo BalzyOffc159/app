@@ -1,0 +1,39 @@
+name: Ekstrak ZIP dan Build APK
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ekstrak zip
+        run: |
+          unzip -o titiktemu-android.zip -d proyek
+          DIR=$(dirname "$(find proyek -name settings.gradle | head -n 1)")
+          JSON=$(find . -name google-services.json | head -n 1)
+          if [ -z "$JSON" ]; then
+            echo "::error::google-services.json belum diupload"
+            exit 1
+          fi
+          cp "$JSON" /tmp/google-services.json
+          cp /tmp/google-services.json "$DIR/app/google-services.json"
+          sed -i "s/applicationId .*/applicationId 'com.titikmen.app'/" "$DIR/app/build.gradle"
+          echo "DIR=$DIR" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build APK
+        run: gradle -p "$DIR" assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: titiktemu-apk
+          path: ${{ env.DIR }}/app/build/outputs/apk/debug/app-debug.apk
